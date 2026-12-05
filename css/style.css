@@ -786,3 +786,17 @@ a.btn {
         grid-template-columns: 1fr;
     }
 }
+
+/* ===== Практикум 15: поле «Спосіб приготування» ===== */
+
+.form-group_textarea {
+    min-height: 5rem;
+    resize: vertical;
+}
+
+@media (min-width: 600px) {
+    /* текстове поле займає всю ширину форми */
+    .add-form .form-group--wide {
+        grid-column: 1 / -1;
+    }
+}

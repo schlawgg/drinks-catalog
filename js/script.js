@@ -13,6 +13,20 @@ const API_URL = '/api/cocktails';            // GET /api/cocktails?search=<на�
 // Було: https://www.thecocktaildb.com/api/json/v1/1/lookup.php?i=<id>
 const API_LOOKUP_URL = '/api/cocktails';     // GET /api/cocktails/<id>
 
+// ===== Практикум 15: безпека =====
+
+// ЛИШЕ для демонстрації «до» в практикумі 15: true вмикає старий (вразливий) рендер
+// поля instructions через innerHTML у панелі деталей. У робочому коді завжди false.
+const XSS_DEMO_UNSAFE = false;
+
+// Дозволені адреси зображень: лише http(s) або локальна тека assets/.
+// Адреси на кшталт javascript: чи data: з даних API/сховища не підставляються в src.
+const SAFE_IMAGE_URL = /^(https?:\/\/|assets\/)/i;
+
+function isSafeImageUrl(url) {
+    return typeof url === 'string' && SAFE_IMAGE_URL.test(url);
+}
+
 // ===== Практикум 11: налаштування локальних сховищ =====
 
 // Джерело даних для збережених рецептів:
@@ -65,7 +79,9 @@ const DrinkCard = {
         alcohol: { type: Boolean, required: true },
         difficulty: { type: String, default: null },
         image: { type: String, default: null },
-        alt: { type: String, default: '' }
+        alt: { type: String, default: '' },
+        // Практикум 15: спосіб приготування, введений користувачем у форму
+        instructions: { type: String, default: '' }
     },
     // Подія select: користувач відкрив картку (практикум 12)
     emits: ['select'],
@@ -85,6 +101,9 @@ const DrinkCard = {
                 <h3 class="recipe-card_title">{{ name }}</h3>
                 <p class="recipe-card_info">⏳ Час: <strong>{{ timeMinutes }} хв</strong><span v-if="quick">(швидко)</span></p>
                 <p v-if="difficulty" class="recipe-card_info">📊 Складність: <span>{{ difficulty }}</span></p>
+                <!-- Інтерполяція {{ }} у Vue завжди виводить рядок як текст (екранує HTML), тому тут безпечно.
+                     Директиву v-html для даних користувача не використовуємо -->
+                <p v-if="instructions" class="recipe-card_instructions">{{ instructions }}</p>
                 <p><a href="#/catalog" class="recipe-card_link" @click.prevent="$emit('select')">Детальніше</a></p>
             </div>
         </article>
@@ -122,6 +141,7 @@ const DrinkList = {
                 :difficulty="drink.difficulty"
                 :image="drink.image"
                 :alt="drink.alt"
+                :instructions="drink.instructions"
                 @select="$emit('select', drink)"
             ></drink-card>
             <p v-if="visibleDrinks.length === 0" class="recipes-empty">
@@ -331,6 +351,7 @@ const nameInput = document.querySelector('#recipe-name');
 const typeSelect = document.querySelector('#recipe-type');
 const timeInput = document.querySelector('#recipe-time');
 const alcoholCheckbox = document.querySelector('#recipe-alcohol');
+const instructionsInput = document.querySelector('#recipe-instructions');
 const timeError = document.querySelector('#time-error');
 const addMessage = document.querySelector('#add-message');
 
@@ -383,7 +404,9 @@ addForm.addEventListener('submit', event => {
         alt: '',
         color: typeColors[typeKey],   // колір напою для анімації «наливання»
         ingredients: [],
-        steps: []
+        steps: [],
+        // Практикум 15: вільний текст користувача - поле варіанта 15, яке перевіряємо на XSS
+        instructions: instructionsInput.value.trim()
     };
 
     catalogApp.addRecipe(newRecipe);
@@ -421,9 +444,10 @@ function createImagePlaceholder(name) {
 }
 
 // Фото картки або заглушка: якщо адреси фото немає (у локальних даних практикуму 14
-// фото є не в усіх рецептів) чи воно не завантажилося (офлайн)
+// фото є не в усіх рецептів), вона небезпечна (практикум 15) чи фото не завантажилося (офлайн)
 function createCardImage(src, name) {
-    if (!src) {
+    // Практикум 15: небезпечна чи порожня адреса - заглушка замість img
+    if (!isSafeImageUrl(src)) {
         return createImagePlaceholder(name);
     }
     const image = document.createElement('img');
@@ -488,7 +512,7 @@ const apiDrinksById = new Map();
 
 // Виводить список коктейлів з API або повідомлення, якщо список порожній
 function renderApiCocktails(drinksList, emptyText) {
-    apiList.innerHTML = '';
+    apiList.replaceChildren();   // практикум 15: очищення без innerHTML
 
     if (drinksList.length === 0) {
         const emptyMessage = document.createElement('p');
@@ -547,7 +571,7 @@ async function loadCocktails(query) {
 
         renderApiCocktails(data.drinks, '');
     } catch (error) {
-        apiList.innerHTML = '';
+        apiList.replaceChildren();
         if (error instanceof TypeError) {
             // fetch відхиляє Promise, коли запит не дійшов до сервера (немає з'єднання)
             showApiError('Не вдалося завантажити рецепти. Перевірте з\'єднання з інтернетом і натисніть «Оновити».');
@@ -714,24 +738,24 @@ async function deleteItem(id) {
 
 // Одноразова міграція: якщо сховище порожнє, а в localStorage є рецепти - переносимо їх
 async function migrateFromLocalStorage() {
-    if (localStorage.getItem(MIGRATION_FLAG) === 'true') {
-        return;
-    }
-
-    const oldItems = loadFromLocalStorage();
-    if (oldItems.length === 0) {
-        return;
-    }
-
-    const currentItems = await getAllItems();
-    if (currentItems.length === 0) {
-        for (const item of oldItems) {
-            await addItem(item);
+    if (localStorage.getItem(MIGRATION_FLAG) !== 'true') {
+        const oldItems = loadFromLocalStorage();
+        const currentItems = await getAllItems();
+        if (oldItems.length > 0 && currentItems.length === 0) {
+            for (const item of oldItems) {
+                await addItem(item);
+            }
+            console.log(`Міграція: перенесено ${oldItems.length} рецепт(ів) з localStorage в IndexedDB`);
         }
-        console.log(`Міграція: перенесено ${oldItems.length} рецепт(ів) з localStorage в IndexedDB`);
+        localStorage.setItem(MIGRATION_FLAG, 'true');
     }
 
-    localStorage.setItem(MIGRATION_FLAG, 'true');
+    // Практикум 15: після міграції копія рецептів у localStorage зайва -
+    // не зберігаємо ті самі дані у двох місцях, видаляємо стару копію
+    if (localStorage.getItem(STORAGE_KEY) !== null) {
+        localStorage.removeItem(STORAGE_KEY);
+        console.log('Видалено застарілу копію рецептів з localStorage');
+    }
 }
 
 // ----- Спільні функції для обох сховищ -----
@@ -836,7 +860,7 @@ function createSavedCard(recipe) {
 }
 
 function renderSavedRecipes(items) {
-    savedList.innerHTML = '';
+    savedList.replaceChildren();
     const storageName = USE_INDEXEDDB ? 'IndexedDB' : 'localStorage';
     savedStatus.textContent = `Збережено рецептів: ${items.length} (сховище: ${storageName})`;
 
@@ -949,7 +973,7 @@ function renderRecipeDetails(recipe) {
     detailsHint.hidden = true;
     detailsName.hidden = false;
     detailsName.textContent = recipe.name;
-    detailsBody.innerHTML = '';
+    detailsBody.replaceChildren();
 
     if (recipe.ingredients && recipe.ingredients.length > 0) {
         detailsBody.append(createDetailsList('Інгредієнти:', recipe.ingredients, 'ul'));
@@ -962,7 +986,15 @@ function renderRecipeDetails(recipe) {
 
     if (recipe.steps && recipe.steps.length > 0) {
         detailsBody.append(createDetailsList('Кроки приготування:', recipe.steps, 'ol'));
+    } else if (recipe.instructions && XSS_DEMO_UNSAFE) {
+        // ДО (вразливо, лише для демонстрації): рядок користувача підставляється в розмітку.
+        // Якщо instructions = '<img src=x onerror="alert(\'XSS\')">', браузер створить img
+        // і виконає обробник onerror - тобто чужий JavaScript у контексті сторінки
+        detailsBody.innerHTML += `
+            <p class="details-card_text"><strong>Приготування:</strong></p>
+            <p class="details-card_text">${recipe.instructions}</p>`;
     } else if (recipe.instructions) {
+        // ПІСЛЯ (безпечно): createElement + textContent - рядок завжди лише текст, HTML не розбирається
         const title = document.createElement('p');
         title.classList.add('details-card_text');
         const strong = document.createElement('strong');
@@ -1147,7 +1179,8 @@ function createCocktailDetails(recipe, drink) {
     image.classList.add('cocktail-details_image');
     image.alt = `Коктейль ${recipe.name}`;
     image.addEventListener('error', () => image.remove());   // офлайн - без «битої» картинки
-    if (recipe.image) {
+    const hasImage = isSafeImageUrl(recipe.image);   // практикум 15: лише безпечні адреси
+    if (hasImage) {
         image.src = recipe.image;
     }
 
@@ -1200,7 +1233,7 @@ function createCocktailDetails(recipe, drink) {
     }
 
     info.append(wrap, ingredientsTitle, ingredientsList, instructionsTitle, instructions, actions);
-    if (recipe.image) {
+    if (hasImage) {
         article.append(image);
     } else {
         article.classList.add('cocktail-details--no-image');

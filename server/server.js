@@ -32,9 +32,15 @@ const MIME_TYPES = {
     '.ico': 'image/x-icon'
 };
 
+// Практикум 15: заголовок безпеки для всіх відповідей - браузер не «вгадує» тип вмісту
+// (наприклад, не виконає JSON чи текст як HTML/скрипт), а бере лише вказаний Content-Type
+const SECURITY_HEADERS = {
+    'X-Content-Type-Options': 'nosniff'
+};
+
 // Відповідь у форматі JSON з правильним статус-кодом і Content-Type
 function sendJson(res, statusCode, data) {
-    res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.writeHead(statusCode, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(data));
 }
 
@@ -82,7 +88,7 @@ function handleApi(req, res, url) {
 // ----- Статичні файли -----
 
 function sendNotFound(res) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404: файл не знайдено');
 }
 
@@ -105,7 +111,7 @@ function serveStatic(req, res, url) {
             return;
         }
         const extension = path.extname(filePath).toLowerCase();
-        res.writeHead(200, { 'Content-Type': MIME_TYPES[extension] || 'application/octet-stream' });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME_TYPES[extension] || 'application/octet-stream' });
         res.end(content);
     });
 }
