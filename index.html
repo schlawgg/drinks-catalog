@@ -13,16 +13,44 @@
     <header class="header">
         <div class="header_container">
             <h1 class="header_title">Каталог рецептів напоїв</h1>
+            <!-- Меню SPA: посилання з data-link обробляє клієнтський роутер у script.js -->
             <nav class="header_nav">
-                <a href="#recipes" class="nav_link">Гарячі напої</a>
-                <a href="#recipes" class="nav_link">Холодні напої</a>
-                <a href="#recipes" class="nav_link">Коктейлі</a>
+                <a href="#/" class="nav_link" data-link data-route="/">Пошук коктейлів</a>
+                <a href="#/saved" class="nav_link" data-link data-route="/saved">Збережені</a>
+                <a href="#/catalog" class="nav_link" data-link data-route="/catalog">Мій каталог</a>
             </nav>
         </div>
     </header>
 
-    <div class="page-layout">
-        <main class="main-content">
+    <div id="page-layout" class="page-layout">
+        <!-- Спільний контейнер SPA: роутер рендерить сюди всі «сторінки» застосунку (практикум 13) -->
+        <main id="app" class="main-content"></main>
+
+        <!-- Деталі рецепта: заповнюються з script.js при відкритті картки (практикум 12) -->
+        <aside id="recipe-details" class="details-card" hidden>
+            <h2 class="details-card_title">Деталі обраного рецепта</h2>
+
+            <!-- Келих з анімацією «наливання»: колір і тривалість задаються з даних рецепта -->
+            <div class="glass-wrap" aria-hidden="true">
+                <div id="details-glass" class="glass">
+                    <div class="glass_stream"></div>
+                    <div class="glass_body">
+                        <div class="glass_liquid"></div>
+                    </div>
+                </div>
+            </div>
+
+            <p id="details-hint" class="details-card_text details-card_hint">
+                Натисніть «Детальніше» на картці рецепта, щоб «налити» напій.
+            </p>
+            <h3 id="details-name" class="details-card_subtitle" hidden></h3>
+            <div id="details-body"></div>
+        </aside>
+    </div>
+
+    <!-- Сховище секцій: розмітка з практикумів 2-12 створюється один раз,
+         а view-функції роутера переносять потрібні секції в контейнер #app -->
+    <div id="view-store" hidden>
             <!-- Ділянка сторінки, якою керує Vue: фільтр і список рецептів (батьківський компонент) -->
             <div id="catalog-app" v-cloak>
                 <section id="filter" class="section">
@@ -127,28 +155,6 @@
                 <p id="saved-error" class="api-error" role="alert" hidden></p>
                 <div id="saved-list" class="recipes-grid"></div>
             </section>
-        </main>
-
-        <!-- Деталі рецепта: заповнюються з script.js при відкритті картки (практикум 12) -->
-        <aside id="recipe-details" class="details-card">
-            <h2 class="details-card_title">Деталі обраного рецепта</h2>
-
-            <!-- Келих з анімацією «наливання»: колір і тривалість задаються з даних рецепта -->
-            <div class="glass-wrap" aria-hidden="true">
-                <div id="details-glass" class="glass">
-                    <div class="glass_stream"></div>
-                    <div class="glass_body">
-                        <div class="glass_liquid"></div>
-                    </div>
-                </div>
-            </div>
-
-            <p id="details-hint" class="details-card_text details-card_hint">
-                Натисніть «Детальніше» на картці рецепта, щоб «налити» напій.
-            </p>
-            <h3 id="details-name" class="details-card_subtitle" hidden></h3>
-            <div id="details-body"></div>
-        </aside>
     </div>
 
     <footer class="footer">

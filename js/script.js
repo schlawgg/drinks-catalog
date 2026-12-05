@@ -8,6 +8,8 @@ console.log('script.js підключено');
 
 // Адреса пошуку коктейлів у TheCocktailDB (тестовий ключ «1», реєстрація не потрібна)
 const API_URL = 'https://www.thecocktaildb.com/api/json/v1/1/search.php';
+// Пошук одного коктейлю за id - для сторінки деталей /cocktails/:id (практикум 13)
+const API_LOOKUP_URL = 'https://www.thecocktaildb.com/api/json/v1/1/lookup.php';
 
 // ===== Практикум 11: налаштування локальних сховищ =====
 
@@ -81,7 +83,7 @@ const DrinkCard = {
                 <h3 class="recipe-card_title">{{ name }}</h3>
                 <p class="recipe-card_info">⏳ Час: <strong>{{ timeMinutes }} хв</strong><span v-if="quick">(швидко)</span></p>
                 <p v-if="difficulty" class="recipe-card_info">📊 Складність: <span>{{ difficulty }}</span></p>
-                <p><a href="#recipe-details" class="recipe-card_link" @click="$emit('select')">Детальніше</a></p>
+                <p><a href="#/catalog" class="recipe-card_link" @click.prevent="$emit('select')">Детальніше</a></p>
             </div>
         </article>
     `
@@ -308,6 +310,9 @@ const catalogApp = Vue.createApp({
         // Відкриття картки: показує деталі з анімацією «наливання» (практикум 12)
         openDetails(drink) {
             openRecipeDetails(drink);
+            if (window.innerWidth < 1024) {
+                detailsCard.scrollIntoView({ behavior: 'smooth' });
+            }
         },
         // Чи буде рецепт видно з поточними фільтрами
         isVisible(recipe) {
@@ -431,6 +436,13 @@ function createApiCard(drink) {
     instructions.classList.add('recipe-card_instructions');
     instructions.textContent = drink.strInstructions;
 
+    // Посилання на сторінку деталей /cocktails/:id (практикум 13)
+    const detailsLink = document.createElement('a');
+    detailsLink.classList.add('recipe-card_link');
+    detailsLink.href = `#/cocktails/${drink.idDrink}`;
+    detailsLink.dataset.link = '';
+    detailsLink.textContent = 'Детальніше';
+
     // Кнопка «Зберегти рецепт» (практикум 11): запис рецепта в локальне сховище
     const actions = document.createElement('p');
     actions.classList.add('recipe-card_actions');
@@ -442,10 +454,14 @@ function createApiCard(drink) {
     saveButton.addEventListener('click', () => saveCocktail(drink));
     actions.append(saveButton);
 
-    content.append(type, title, instructions, actions);
+    content.append(type, title, instructions, detailsLink, actions);
     card.append(image, content);
     return card;
 }
+
+// Коктейлі з останньої відповіді API за id: сторінка деталей бере дані звідси,
+// не повторюючи мережевий запит (практикум 13)
+const apiDrinksById = new Map();
 
 // Виводить список коктейлів з API або повідомлення, якщо список порожній
 function renderApiCocktails(drinksList, emptyText) {
@@ -460,6 +476,7 @@ function renderApiCocktails(drinksList, emptyText) {
     }
 
     for (const drink of drinksList) {
+        apiDrinksById.set(drink.idDrink, drink);
         apiList.append(createApiCard(drink));
     }
 }
@@ -729,8 +746,10 @@ function setSaveButtonLabel(button) {
     button.textContent = savedIds.has(button.dataset.id) ? '🔄 Оновити збережений' : '💾 Зберегти рецепт';
 }
 
+// Оновлює кнопки і в списку пошуку, і на сторінці деталей
 function updateSaveButtons() {
-    for (const button of apiList.querySelectorAll('.save-btn')) {
+    const buttons = new Set([...apiList.querySelectorAll('.save-btn'), ...app.querySelectorAll('.save-btn')]);
+    for (const button of buttons) {
         setSaveButtonLabel(button);
     }
 }
@@ -789,17 +808,12 @@ function createSavedCard(recipe) {
     deleteButton.textContent = '🗑 Видалити';
     deleteButton.addEventListener('click', () => deleteCocktail(recipe));
 
-    // Відкриття збереженого рецепта в панелі деталей з анімацією «наливання» (практикум 12)
-    const openButton = document.createElement('button');
-    openButton.type = 'button';
+    // Відкриття збереженого рецепта на сторінці деталей /cocktails/:id (практикум 13)
+    const openButton = document.createElement('a');
     openButton.classList.add('btn', 'btn--small', 'btn--secondary');
+    openButton.href = `#/cocktails/${recipe.id}`;
+    openButton.dataset.link = '';
     openButton.textContent = '📖 Відкрити';
-    openButton.addEventListener('click', () => {
-        openRecipeDetails({ ...recipe, color: typeColors.cocktail });
-        if (window.innerWidth < 1024) {
-            detailsCard.scrollIntoView({ behavior: 'smooth' });
-        }
-    });
 
     actions.append(openButton, deleteButton);
 
@@ -883,7 +897,6 @@ async function initSavedRecipes() {
 
 const detailsCard = document.querySelector('#recipe-details');
 const detailsGlass = document.querySelector('#details-glass');
-const detailsLiquid = detailsGlass.querySelector('.glass_liquid');
 const detailsHint = document.querySelector('#details-hint');
 const detailsName = document.querySelector('#details-name');
 const detailsBody = document.querySelector('#details-body');
@@ -950,35 +963,380 @@ function renderRecipeDetails(recipe) {
     }
 }
 
-// Запускає анімацію «наливання» з нуля: колір і тривалість беруться з даних рецепта
-function pourDrink(recipe) {
-    detailsGlass.style.setProperty('--drink-color', recipe.color || typeColors.cocktail);
-    detailsGlass.style.setProperty('--pour-duration', `${getPourDuration(recipe)}s`);
+// Запускає анімацію «наливання» з нуля у вказаному келиху:
+// колір і тривалість беруться з даних рецепта
+function pourDrink(glass, recipe) {
+    glass.style.setProperty('--drink-color', recipe.color || typeColors.cocktail);
+    glass.style.setProperty('--pour-duration', `${getPourDuration(recipe)}s`);
 
     // миттєво (без transition) спорожнюємо келих і змушуємо браузер застосувати
     // цей стан (reflow), інакше наливання не почнеться заново для того самого елемента
-    detailsGlass.classList.add('glass--reset');
-    detailsGlass.classList.remove('glass--filled', 'glass--pouring');
-    void detailsGlass.offsetWidth;
-    detailsGlass.classList.remove('glass--reset');
+    glass.classList.add('glass--reset');
+    glass.classList.remove('glass--filled', 'glass--pouring');
+    void glass.offsetWidth;
+    glass.classList.remove('glass--reset');
 
-    detailsGlass.classList.add('glass--pouring', 'glass--filled');
+    glass.classList.add('glass--pouring', 'glass--filled');
     console.log(`Наливаємо «${recipe.name}» (${getPourDuration(recipe)} с)`);
 }
 
 // Коли рідина «налилася», струмінь зникає - анімація завершується
-detailsLiquid.addEventListener('transitionend', event => {
-    if (event.propertyName === 'transform' && detailsGlass.classList.contains('glass--filled')) {
-        detailsGlass.classList.remove('glass--pouring');
-        console.log('Напій налито');
-    }
-});
+function setupGlass(glass) {
+    const liquid = glass.querySelector('.glass_liquid');
+    liquid.addEventListener('transitionend', event => {
+        if (event.propertyName === 'transform' && glass.classList.contains('glass--filled')) {
+            glass.classList.remove('glass--pouring');
+            console.log('Напій налито');
+        }
+    });
+}
 
-// Відкриття картки рецепта: дані + анімація
+// Створює новий келих (для сторінки деталей /cocktails/:id, практикум 13)
+function createGlass() {
+    const wrap = document.createElement('div');
+    wrap.classList.add('glass-wrap');
+    wrap.setAttribute('aria-hidden', 'true');
+
+    const glass = document.createElement('div');
+    glass.classList.add('glass');
+    const stream = document.createElement('div');
+    stream.classList.add('glass_stream');
+    const body = document.createElement('div');
+    body.classList.add('glass_body');
+    const liquid = document.createElement('div');
+    liquid.classList.add('glass_liquid');
+
+    body.append(liquid);
+    glass.append(stream, body);
+    wrap.append(glass);
+    setupGlass(glass);
+    return { wrap, glass };
+}
+
+setupGlass(detailsGlass);
+
+// Відкриття картки каталогу: дані в панелі деталей + анімація
 function openRecipeDetails(recipe) {
     renderRecipeDetails(recipe);
-    pourDrink(recipe);
+    pourDrink(detailsGlass, recipe);
 }
+
+// ===== Практикум 13: SPA і клієнтська маршрутизація (hash-based) =====
+
+/*
+ * Обрано hash-роутинг (адреса після #, наприклад index.html#/cocktails/11007):
+ * частина після # не надсилається на сервер, тому застосунок працює навіть
+ * через file:// і не потребує налаштування сервера; зміну адреси ловить подія hashchange.
+ */
+
+const app = document.querySelector('#app');
+const pageLayout = document.querySelector('#page-layout');
+const navLinks = document.querySelectorAll('.header_nav [data-link]');
+
+// Готові секції з попередніх практикумів (беруться зі сховища #view-store)
+const catalogView = document.querySelector('#catalog-app');
+const addRecipeView = document.querySelector('#add-recipe');
+const apiView = document.querySelector('#api-recipes');
+const savedView = document.querySelector('#saved-recipes');
+
+// Номер поточного переходу: асинхронна сторінка не перемалює екран,
+// якщо користувач уже перейшов на інший маршрут
+let routeToken = 0;
+
+// Шапка сторінки (заголовок і опис) для view-функцій
+function createPageHeader(titleText, descriptionText) {
+    const fragment = document.createDocumentFragment();
+    const title = document.createElement('h2');
+    title.classList.add('section_title');
+    title.textContent = titleText;
+    fragment.append(title);
+
+    if (descriptionText) {
+        const description = document.createElement('p');
+        description.classList.add('page-description');
+        description.textContent = descriptionText;
+        fragment.append(description);
+    }
+    return fragment;
+}
+
+// ----- View-функції -----
+
+// «/» - пошук і список рецептів з API (секція з практикуму 9)
+function renderHome() {
+    document.title = 'Пошук коктейлів - Каталог рецептів напоїв';
+    app.replaceChildren(apiView);
+    // якщо запит ще не виконувався (наприклад, після збою) - повторюємо його
+    if (apiList.children.length === 0 && apiLoading.hidden) {
+        loadCocktails(lastQuery);
+    }
+}
+
+// «/saved» - збережені рецепти зі сховища cocktails (практикум 11)
+async function renderSaved() {
+    document.title = 'Збережені рецепти - Каталог рецептів напоїв';
+    app.replaceChildren(savedView);
+    try {
+        await refreshSaved();
+    } catch (error) {
+        console.error('Помилка читання збережених рецептів:', error);
+    }
+}
+
+// «/catalog» - власний каталог на Vue і форма додавання (практикуми 6-12)
+function renderCatalog() {
+    document.title = 'Мій каталог - Каталог рецептів напоїв';
+    app.replaceChildren(catalogView, addRecipeView);
+}
+
+// Шукає коктейль за id: спершу серед уже отриманих з API, потім у збережених
+// (IndexedDB, працює офлайн), і лише потім робить запит lookup.php
+async function findCocktail(id) {
+    if (apiDrinksById.has(id)) {
+        console.log(`Деталі «${id}»: з уже отриманих даних API`);
+        return { recipe: toSavedRecipe(apiDrinksById.get(id)), drink: apiDrinksById.get(id) };
+    }
+
+    try {
+        const saved = (await getSavedRecipes()).find(item => item.id === id);
+        if (saved) {
+            console.log(`Деталі «${id}»: зі збережених рецептів`);
+            return { recipe: saved, drink: null };
+        }
+    } catch (error) {
+        console.error('Збережені рецепти недоступні:', error);
+    }
+
+    const response = await fetch(`${API_LOOKUP_URL}?i=${encodeURIComponent(id)}`);
+    if (!response.ok) {
+        throw new Error(`Сервер TheCocktailDB відповів кодом ${response.status}`);
+    }
+    const data = await response.json();
+    console.log(`Деталі «${id}»: завантажено з API`, data);
+    if (!Array.isArray(data.drinks) || data.drinks.length === 0) {
+        return null;
+    }
+    apiDrinksById.set(id, data.drinks[0]);
+    return { recipe: toSavedRecipe(data.drinks[0]), drink: data.drinks[0] };
+}
+
+// Будує сторінку деталей одного рецепта
+function createCocktailDetails(recipe, drink) {
+    const article = document.createElement('article');
+    article.classList.add('cocktail-details');
+
+    const image = document.createElement('img');
+    image.classList.add('cocktail-details_image');
+    image.src = recipe.image;
+    image.alt = `Коктейль ${recipe.name}`;
+    image.addEventListener('error', () => image.remove());   // офлайн - без «битої» картинки
+
+    const info = document.createElement('div');
+    info.classList.add('cocktail-details_info');
+
+    // келих з анімацією «наливання» з практикуму 12
+    const { wrap, glass } = createGlass();
+
+    const ingredientsTitle = document.createElement('p');
+    ingredientsTitle.classList.add('details-card_text');
+    const ingredientsStrong = document.createElement('strong');
+    ingredientsStrong.textContent = 'Інгредієнти:';
+    ingredientsTitle.append(ingredientsStrong);
+
+    const ingredientsList = document.createElement('ul');
+    ingredientsList.classList.add('details-card_list');
+    for (const ingredient of recipe.ingredients) {
+        const item = document.createElement('li');
+        item.textContent = ingredient;
+        ingredientsList.append(item);
+    }
+
+    const instructionsTitle = document.createElement('p');
+    instructionsTitle.classList.add('details-card_text');
+    const instructionsStrong = document.createElement('strong');
+    instructionsStrong.textContent = 'Приготування:';
+    instructionsTitle.append(instructionsStrong);
+
+    const instructions = document.createElement('p');
+    instructions.classList.add('details-card_text');
+    instructions.textContent = recipe.instructions;
+
+    const actions = document.createElement('p');
+    actions.classList.add('recipe-card_actions');
+    if (drink) {
+        // кнопка збереження з практикуму 11
+        const saveButton = document.createElement('button');
+        saveButton.type = 'button';
+        saveButton.classList.add('btn', 'btn--small', 'save-btn');
+        saveButton.dataset.id = recipe.id;
+        setSaveButtonLabel(saveButton);
+        saveButton.addEventListener('click', () => saveCocktail(drink));
+        actions.append(saveButton);
+    } else {
+        const savedNote = document.createElement('span');
+        savedNote.classList.add('saved-note');
+        savedNote.textContent = '✓ Рецепт збережено для офлайн-перегляду';
+        actions.append(savedNote);
+    }
+
+    info.append(wrap, ingredientsTitle, ingredientsList, instructionsTitle, instructions, actions);
+    article.append(image, info);
+    return { article, glass };
+}
+
+// «/cocktails/:id» - деталі одного рецепта (ingredients, instructions)
+async function renderCocktailDetail(params, token) {
+    document.title = 'Деталі рецепта - Каталог рецептів напоїв';
+
+    const backLink = document.createElement('a');
+    backLink.href = '#/';
+    backLink.dataset.link = '';
+    backLink.classList.add('back-link');
+    backLink.textContent = '← До пошуку';
+
+    const loading = document.createElement('p');
+    loading.classList.add('api-status');
+    loading.textContent = 'Завантаження рецепта…';
+    app.replaceChildren(backLink, loading);
+
+    let result;
+    try {
+        result = await findCocktail(params.id);
+    } catch (error) {
+        if (token !== routeToken) return;
+        const errorMessage = document.createElement('p');
+        errorMessage.classList.add('api-error');
+        errorMessage.textContent = 'Не вдалося завантажити рецепт. Перевірте з\'єднання з інтернетом або відкрийте збережені рецепти.';
+        app.replaceChildren(backLink, errorMessage);
+        console.error('Помилка завантаження рецепта:', error);
+        return;
+    }
+
+    if (token !== routeToken) return;   // користувач уже перейшов на іншу сторінку
+
+    if (result === null) {
+        renderNotFound(`Рецепт з id «${params.id}» не знайдено.`);
+        return;
+    }
+
+    const { article, glass } = createCocktailDetails(result.recipe, result.drink);
+    document.title = `${result.recipe.name} - Каталог рецептів напоїв`;
+    app.replaceChildren(backLink, createPageHeader(result.recipe.name), article);
+    pourDrink(glass, { ...result.recipe, color: typeColors.cocktail });
+}
+
+// Сторінка «Не знайдено» для невідомого маршруту чи неіснуючого рецепта
+function renderNotFound(message = 'Такої сторінки не існує.') {
+    document.title = 'Не знайдено - Каталог рецептів напоїв';
+
+    const box = document.createElement('div');
+    box.classList.add('not-found');
+
+    const code = document.createElement('p');
+    code.classList.add('not-found_code');
+    code.textContent = '404';
+
+    const text = document.createElement('p');
+    text.textContent = message;
+
+    const homeLink = document.createElement('a');
+    homeLink.href = '#/';
+    homeLink.dataset.link = '';
+    homeLink.classList.add('btn');
+    homeLink.textContent = 'На головну';
+
+    box.append(code, text, homeLink);
+    app.replaceChildren(createPageHeader('Не знайдено'), box);
+}
+
+// ----- Таблиця маршрутів -----
+
+// Маршрути варіанта 15: шаблон шляху → view-функція.
+// «/catalog» додано, щоб каталог і форма з практикумів 6-12 залишилися доступними
+const routes = [
+    { path: '/', view: renderHome },
+    { path: '/cocktails/:id', view: renderCocktailDetail },
+    { path: '/saved', view: renderSaved },
+    { path: '/catalog', view: renderCatalog }
+];
+
+// Зіставляє шлях із шаблонами маршрутів і витягує параметри (:id)
+function matchRoute(path) {
+    const pathParts = path.split('/').filter(Boolean);
+
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = decodeURIComponent(pathParts[i]);
+                return true;
+            }
+            return part === pathParts[i];
+        });
+
+        if (isMatch) {
+            return { route, params };
+        }
+    }
+
+    return null;   // маршрут не знайдено - сторінка 404
+}
+
+// Підсвічує в меню посилання поточного розділу
+function updateActiveLink(routePath) {
+    for (const link of navLinks) {
+        const isActive = link.dataset.route === routePath ||
+            (routePath === '/cocktails/:id' && link.dataset.route === '/');
+        link.classList.toggle('nav_link--active', isActive);
+    }
+}
+
+// Головна функція роутера: визначає шлях, знаходить маршрут і викликає view
+function router() {
+    const path = location.hash.slice(1) || '/';
+    const match = matchRoute(path);
+    routeToken++;
+
+    // бічна панель з келихом потрібна лише для каталогу
+    const isCatalog = match !== null && match.route.path === '/catalog';
+    detailsCard.hidden = !isCatalog;
+    pageLayout.classList.toggle('page-layout--single', !isCatalog);
+
+    if (match === null) {
+        updateActiveLink(null);
+        renderNotFound();
+    } else {
+        updateActiveLink(match.route.path);
+        match.route.view(match.params, routeToken);
+    }
+
+    window.scrollTo(0, 0);
+    console.log(`Маршрут: ${path}`);
+}
+
+// Клієнтська навігація: змінює хеш, а рендер запускає подія hashchange
+function navigate(path) {
+    if (location.hash.slice(1) === path) {
+        router();   // повторний клік на поточне посилання - просто перемальовуємо
+    } else {
+        location.hash = path;
+    }
+}
+
+// Перехоплення кліків по внутрішніх посиланнях з атрибутом data-link
+document.addEventListener('click', event => {
+    const link = event.target.closest('a[data-link]');
+    if (!link) return;
+    event.preventDefault();
+    navigate(link.getAttribute('href').slice(1));
+});
+
+// Кнопки «назад»/«вперед» і ручна зміна адреси змінюють хеш - перемальовуємо сторінку
+window.addEventListener('hashchange', router);
 
 initSavedRecipes();
 loadCocktails(lastQuery);
+router();   // перший рендер за адресою, з якою відкрито сторінку

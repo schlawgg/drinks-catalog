@@ -689,3 +689,93 @@ img {
         transition: none;
     }
 }
+
+/* ===== Практикум 13: SPA і клієнтська маршрутизація ===== */
+
+/* активний пункт меню - поточний маршрут */
+.nav_link--active {
+    border-color: #ffb74d;
+}
+
+/* сторінки без бічної панелі займають усю ширину */
+@media (min-width: 1024px) {
+    .page-layout--single {
+        grid-template-columns: 1fr;
+    }
+}
+
+.page-description {
+    margin: -0.5rem 0 1.5rem 0;
+    color: #5d4037;
+}
+
+.back-link {
+    display: inline-block;
+    margin-bottom: 1rem;
+    color: #e65100;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+.back-link:hover {
+    text-decoration: underline;
+}
+
+/* сторінка деталей /cocktails/:id */
+.cocktail-details {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    background-color: #ffffff;
+    border: 1px solid #f0e0d6;
+    border-radius: 12px;
+}
+
+.cocktail-details_image {
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    border-radius: 12px;
+}
+
+.saved-note {
+    font-weight: 600;
+    color: #2e7d32;
+}
+
+@media (min-width: 768px) {
+    .cocktail-details {
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+    }
+}
+
+/* сторінка «Не знайдено» */
+.not-found {
+    padding: 2rem;
+    text-align: center;
+    background-color: #ffffff;
+    border: 1px dashed #d7ccc8;
+    border-radius: 12px;
+}
+
+.not-found_code {
+    margin: 0;
+    font-family: 'Georgia', serif;
+    font-size: 4rem;
+    font-weight: bold;
+    color: #b71c1c;
+}
+
+.not-found .btn {
+    display: inline-block;
+    width: auto;
+    text-decoration: none;
+}
+
+/* посилання у вигляді кнопки (наприклад, «Відкрити» на збереженому рецепті) */
+a.btn {
+    display: inline-block;
+    text-decoration: none;
+}
