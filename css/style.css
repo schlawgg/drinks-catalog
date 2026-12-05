@@ -87,7 +87,6 @@ img {
     padding-left: 12px;
     margin-bottom: 1.5rem;
 }
-
 .filter-form {
     background-color: #ffffff;
     padding: 1.5rem;
@@ -186,7 +185,6 @@ img {
 .recipe-badge--hot {
     background-color: #d32f2f;
 }
-
 .recipe-badge--cold {
     background-color: #0288d1;
 }
@@ -234,7 +232,6 @@ img {
     font-size: 1.6rem;
     color: #b71c1c;
 }
-
 .details-card_subtitle {
     margin: 0 0 1.2rem 0;
     color: #e65100;
@@ -315,6 +312,7 @@ img {
         top: 2rem;
     }
 }
+
 
 /* ===== Практикум 7: стилі для карток, створених через JavaScript ===== */
 
@@ -778,4 +776,13 @@ img {
 a.btn {
     display: inline-block;
     text-decoration: none;
+}
+
+/* ===== Практикум 14: дані з локального сервера ===== */
+
+/* рецепт без фото на сторінці деталей займає всю ширину картки */
+@media (min-width: 768px) {
+    .cocktail-details--no-image {
+        grid-template-columns: 1fr;
+    }
 }

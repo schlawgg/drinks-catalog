@@ -6,10 +6,12 @@ console.log('script.js підключено');
  * пишуться звичайним HTML з директивами, тож наявну розмітку каталогу легко перенести.
  */
 
-// Адреса пошуку коктейлів у TheCocktailDB (тестовий ключ «1», реєстрація не потрібна)
-const API_URL = 'https://www.thecocktaildb.com/api/json/v1/1/search.php';
-// Пошук одного коктейлю за id - для сторінки деталей /cocktails/:id (практикум 13)
-const API_LOOKUP_URL = 'https://www.thecocktaildb.com/api/json/v1/1/lookup.php';
+// Практикум 14: замість зовнішнього TheCocktailDB запити йдуть на власний Node.js-сервер
+// (server/server.js), який роздає і цю сторінку, і API - тому адреси відносні.
+// Було: https://www.thecocktaildb.com/api/json/v1/1/search.php?s=<назва>
+const API_URL = '/api/cocktails';            // GET /api/cocktails?search=<назва>
+// Було: https://www.thecocktaildb.com/api/json/v1/1/lookup.php?i=<id>
+const API_LOOKUP_URL = '/api/cocktails';     // GET /api/cocktails/<id>
 
 // ===== Практикум 11: налаштування локальних сховищ =====
 
@@ -408,6 +410,30 @@ const apiList = document.querySelector('#api-list');
 // Останній пошуковий запит - для кнопки «Оновити»
 let lastQuery = apiSearchInput.value.trim();
 
+// Заглушка 🍹 замість фото
+function createImagePlaceholder(name) {
+    const placeholder = document.createElement('div');
+    placeholder.classList.add('recipe-card_image', 'recipe-card_image--placeholder');
+    placeholder.setAttribute('role', 'img');
+    placeholder.setAttribute('aria-label', `Немає фото: ${name}`);
+    placeholder.textContent = '🍹';
+    return placeholder;
+}
+
+// Фото картки або заглушка: якщо адреси фото немає (у локальних даних практикуму 14
+// фото є не в усіх рецептів) чи воно не завантажилося (офлайн)
+function createCardImage(src, name) {
+    if (!src) {
+        return createImagePlaceholder(name);
+    }
+    const image = document.createElement('img');
+    image.classList.add('recipe-card_image');
+    image.src = src;
+    image.alt = `Коктейль ${name}`;
+    image.addEventListener('error', () => image.replaceWith(createImagePlaceholder(name)));
+    return image;
+}
+
 // Створює картку коктейлю з API (ручний DOM-рендер лише для секції API)
 function createApiCard(drink) {
     const card = document.createElement('article');
@@ -416,10 +442,7 @@ function createApiCard(drink) {
         card.classList.add('non-alcoholic');
     }
 
-    const image = document.createElement('img');
-    image.classList.add('recipe-card_image');
-    image.src = drink.strDrinkThumb;
-    image.alt = `Коктейль ${drink.strDrink}`;
+    const image = createCardImage(drink.strDrinkThumb, drink.strDrink);
 
     const content = document.createElement('div');
     content.classList.add('recipe-card_content');
@@ -495,9 +518,10 @@ function showApiError(message) {
 }
 
 /*
- * Завантаження коктейлів за назвою з TheCocktailDB:
- * https://www.thecocktaildb.com/api.php
- * Ендпоінт: https://www.thecocktaildb.com/api/json/v1/1/search.php?s=<назва>
+ * Завантаження коктейлів за назвою з локального сервера (практикум 14).
+ * Ендпоінт: GET /api/cocktails?search=<назва>
+ * Відповідь має ту саму форму, що й у TheCocktailDB (практикум 9): { drinks: [...] } або { drinks: null },
+ * тому код рендеру й обробки помилок нижче не змінився - лише адреса запиту.
  */
 async function loadCocktails(query) {
     lastQuery = query;
@@ -505,15 +529,15 @@ async function loadCocktails(query) {
     setApiLoading(true);
 
     try {
-        const response = await fetch(`${API_URL}?s=${encodeURIComponent(query)}`);
+        const response = await fetch(`${API_URL}?search=${encodeURIComponent(query)}`);
 
         // fetch не вважає 404/500 помилкою, тому статус перевіряємо вручну
         if (!response.ok) {
-            throw new Error(`Сервер TheCocktailDB відповів кодом ${response.status}`);
+            throw new Error(`Сервер відповів кодом ${response.status}`);
         }
 
         const data = await response.json();
-        console.log('Відповідь TheCocktailDB:', data);
+        console.log('Відповідь локального API:', data);
 
         // Якщо нічого не знайдено, API повертає { drinks: null }
         if (data.drinks === null || !Array.isArray(data.drinks)) {
@@ -530,7 +554,7 @@ async function loadCocktails(query) {
         } else {
             showApiError('Сервіс рецептів тимчасово недоступний. Спробуйте пізніше.');
         }
-        console.error('Помилка запиту до TheCocktailDB:', error);
+        console.error('Помилка запиту до локального API:', error);
     } finally {
         setApiLoading(false);   // ховаємо завантаження і за успіху, і за помилки
     }
@@ -759,19 +783,8 @@ function createSavedCard(recipe) {
     const card = document.createElement('article');
     card.classList.add('recipe-card', 'saved-card');
 
-    const image = document.createElement('img');
-    image.classList.add('recipe-card_image');
-    image.src = recipe.image;
-    image.alt = `Коктейль ${recipe.name}`;
-    // без інтернету фото не завантажиться - показуємо заглушку замість «битої» картинки
-    image.addEventListener('error', () => {
-        const placeholder = document.createElement('div');
-        placeholder.classList.add('recipe-card_image', 'recipe-card_image--placeholder');
-        placeholder.setAttribute('role', 'img');
-        placeholder.setAttribute('aria-label', `Немає фото: ${recipe.name}`);
-        placeholder.textContent = '🍹';
-        image.replaceWith(placeholder);
-    });
+    // без фото чи без інтернету - заглушка замість «битої» картинки
+    const image = createCardImage(recipe.image, recipe.name);
 
     const content = document.createElement('div');
     content.classList.add('recipe-card_content');
@@ -1090,7 +1103,7 @@ function renderCatalog() {
 }
 
 // Шукає коктейль за id: спершу серед уже отриманих з API, потім у збережених
-// (IndexedDB, працює офлайн), і лише потім робить запит lookup.php
+// (IndexedDB, працює офлайн), і лише потім робить запит GET /api/cocktails/:id
 async function findCocktail(id) {
     if (apiDrinksById.has(id)) {
         console.log(`Деталі «${id}»: з уже отриманих даних API`);
@@ -1107,12 +1120,17 @@ async function findCocktail(id) {
         console.error('Збережені рецепти недоступні:', error);
     }
 
-    const response = await fetch(`${API_LOOKUP_URL}?i=${encodeURIComponent(id)}`);
+    const response = await fetch(`${API_LOOKUP_URL}/${encodeURIComponent(id)}`);
+    // локальний сервер повертає 404, якщо рецепта з таким id немає - показуємо «Не знайдено»
+    if (response.status === 404) {
+        console.log(`Деталі «${id}»: сервер відповів 404`, await response.json());
+        return null;
+    }
     if (!response.ok) {
-        throw new Error(`Сервер TheCocktailDB відповів кодом ${response.status}`);
+        throw new Error(`Сервер відповів кодом ${response.status}`);
     }
     const data = await response.json();
-    console.log(`Деталі «${id}»: завантажено з API`, data);
+    console.log(`Деталі «${id}»: завантажено з локального API`, data);
     if (!Array.isArray(data.drinks) || data.drinks.length === 0) {
         return null;
     }
@@ -1127,9 +1145,11 @@ function createCocktailDetails(recipe, drink) {
 
     const image = document.createElement('img');
     image.classList.add('cocktail-details_image');
-    image.src = recipe.image;
     image.alt = `Коктейль ${recipe.name}`;
     image.addEventListener('error', () => image.remove());   // офлайн - без «битої» картинки
+    if (recipe.image) {
+        image.src = recipe.image;
+    }
 
     const info = document.createElement('div');
     info.classList.add('cocktail-details_info');
@@ -1180,7 +1200,12 @@ function createCocktailDetails(recipe, drink) {
     }
 
     info.append(wrap, ingredientsTitle, ingredientsList, instructionsTitle, instructions, actions);
-    article.append(image, info);
+    if (recipe.image) {
+        article.append(image);
+    } else {
+        article.classList.add('cocktail-details--no-image');
+    }
+    article.append(info);
     return { article, glass };
 }
 

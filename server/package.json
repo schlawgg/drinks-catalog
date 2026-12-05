@@ -1,0 +1,11 @@
+{
+  "name": "drinks-catalog-server",
+  "version": "1.0.0",
+  "description": "Локальний сервер каталогу рецептів напоїв (практикум 14)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "Борис Малиновський",
+  "license": "ISC"
+}
